@@ -10,6 +10,7 @@ from src.enums import Role
 from src.errors import Problem
 from src.principal import current_user, require
 from src.schemas.datasets import DatasetDetail, DatasetInput, DatasetItem
+from src.schemas.workflow import CorrectionBatch, CorrectionResult
 from src.services import csv_ingest, datasets
 
 
@@ -56,3 +57,24 @@ async def ingest_csv(
 @router.get("/{dataset_id}", response_model=DatasetDetail)
 def inspect(dataset_id: UUID, _user=Depends(current_user)):
     return datasets.detail(dataset_id)
+
+
+@router.post("/{dataset_id}/corrections", response_model=CorrectionResult, status_code=202)
+def correct(
+    dataset_id: UUID,
+    data: CorrectionBatch,
+    user=Depends(require(Role.ANALYST)),
+):
+    if not write_allowed(f"correct:{user['id']}", 12):
+        raise Problem(429, "correction_limited", "Correction quota reached.")
+    try:
+        data.validate_targets()
+    except ValueError as error:
+        raise Problem(422, "invalid_corrections", str(error)) from None
+    result = datasets.correct(dataset_id, data.corrections, user["id"])
+    return {
+        "dataset_id": result["dataset"]["id"],
+        "dataset_version": result["dataset"]["version"],
+        "run_id": result["run"]["id"] if result["run"] else None,
+        "created": result["created"],
+    }

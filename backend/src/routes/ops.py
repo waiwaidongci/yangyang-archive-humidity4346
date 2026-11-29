@@ -30,6 +30,22 @@ def workflow():
         "observation": contract.Observation.model_json_schema(),
         "parameters": contract.Parameters.model_json_schema(),
         "handoff_rule": decision.RULE,
+        "work_board": {
+            "board": "/api/lineages/{lineage_id}",
+            "versions": "/api/lineages/{lineage_id}/versions",
+            "claims": "/api/lineages/{lineage_id}/claims",
+            "complete": "/api/lineages/{lineage_id}/claims/{claim_id}/complete",
+            "corrections": f"/api/{contract.RESOURCE}/{{dataset_id}}/corrections",
+            "roles": {"board": "any", "claim/complete": "handler", "corrections": "analyst"},
+            "rules": [
+                "Claim work only from an approved published grouping.",
+                "A late correction refits the whole batch and appends a dataset version.",
+                "Aligned labels maximise specimens keeping their published group; a label swap is not a reclassification.",
+                "When a refit finishes, changed completed specimens keep their result and are flagged for recheck; changed unfinished ones are withdrawn.",
+                "Withdrawn specimens become claimable only after the refit is approved and eligible.",
+                "Completions and withdrawals take effect in the order they commit; a retried completion does not double-count.",
+            ],
+        },
     }
 
 

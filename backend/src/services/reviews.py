@@ -2,6 +2,8 @@ from src.database import pool
 from src.enums import RunState, Verdict
 from src.errors import Problem
 from src.models import audit, reviews, runs
+from src.models import lineage as lmodel
+from src.services import workflow
 
 
 def read(run_id):
@@ -27,5 +29,13 @@ def decide(run_id, actor_id, data):
         if data.verdict == Verdict.APPROVE and not run["report"]["handoff"]["eligible"]:
             raise Problem(409, "gate_not_met", "The reported value did not meet the handoff rule.")
         review = reviews.create(conn, run_id, actor_id, data)
+        # The review is the version decision: approving a run publishes its
+        # grouping, rejecting it restores the previously published board.
+        version = lmodel.version_by_run(conn, run_id)
+        if version is not None and version["state"] == "pending":
+            if data.verdict == Verdict.APPROVE:
+                workflow.approve(conn, version["id"], actor_id)
+            else:
+                workflow.reject(conn, version["id"], actor_id)
         audit.record(conn, actor_id, "review.finalized", run_id, {"verdict": data.verdict.value})
         return review

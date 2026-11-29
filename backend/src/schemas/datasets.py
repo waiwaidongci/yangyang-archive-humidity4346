@@ -19,6 +19,8 @@ class DatasetItem(BaseModel):
     checksum: str
     row_count: int
     created_at: datetime
+    lineage_id: UUID
+    version: int
 
 
 class DatasetDetail(DatasetItem):
